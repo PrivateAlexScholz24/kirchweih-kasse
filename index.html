@@ -64,14 +64,39 @@
     border-radius: 14px;
     overflow: hidden;
   }
-  section h2 {
-    font-size: .72rem;
+  .sec-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: none;
+    background: none;
+    text-align: left;
+  }
+  .sec-head h2 {
+    flex: 1;
+    font-size: .78rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: .09em;
     color: var(--muted);
-    padding: 12px 14px 9px;
   }
+  .sec-sum {
+    font-size: .85rem;
+    font-weight: 700;
+    color: var(--green-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .chevron {
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
+    transition: transform .2s;
+  }
+  section.collapsed .chevron { transform: rotate(-90deg); }
+  section.collapsed .rows { display: none; }
   .row {
     position: relative;
     display: grid;
@@ -361,6 +386,10 @@ const $ = id => document.getElementById(id);
 let mengen = {};
 try { mengen = JSON.parse(localStorage.getItem(SPEICHER)) || {}; } catch { mengen = {}; }
 
+const KLAPP_SPEICHER = 'kirchweih-kasse.zugeklappt';
+let zugeklappt = [];
+try { zugeklappt = JSON.parse(localStorage.getItem(KLAPP_SPEICHER)) || []; } catch { zugeklappt = []; }
+
 function speichern() {
   try { localStorage.setItem(SPEICHER, JSON.stringify(mengen)); } catch {}
 }
@@ -370,9 +399,14 @@ function escapeHtml(s) {
 }
 
 function aufbauen() {
-  $('karte').innerHTML = KARTE.map(g => `
-    <section>
-      <h2>${escapeHtml(g.titel)}</h2>
+  $('karte').innerHTML = KARTE.map((g, i) => `
+    <section data-gruppe="${i}" class="${zugeklappt.includes(i) ? 'collapsed' : ''}">
+      <button class="sec-head" aria-expanded="${!zugeklappt.includes(i)}">
+        <h2>${escapeHtml(g.titel)}</h2>
+        <span class="sec-sum"></span>
+        <svg class="chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7.5l5 5 5-5"/></svg>
+      </button>
+      <div class="rows">
       ${g.positionen.map(p => `
         <div class="row" data-id="${p.id}">
           <div>
@@ -386,6 +420,7 @@ function aufbauen() {
             <button class="plus" data-op="1" aria-label="${escapeHtml(p.name)} mehr">+</button>
           </div>
         </div>`).join('')}
+      </div>
     </section>`).join('');
 }
 
@@ -407,6 +442,13 @@ function aktualisieren() {
       ? `${n} × ${fmt(p.preis)} = ${fmt(n * p.preis)}`
       : fmt(p.preis);
   }
+  // Zwischensumme pro Bereich im Kopf – sichtbar auch wenn eingeklappt
+  KARTE.forEach((g, i) => {
+    const n = g.positionen.reduce((a, p) => a + (mengen[p.id] || 0), 0);
+    const b = g.positionen.reduce((a, p) => a + (mengen[p.id] || 0) * p.preis, 0);
+    document.querySelector(`section[data-gruppe="${i}"] .sec-sum`).textContent =
+      n ? `${n} · ${fmt(b)}` : '';
+  });
   const s = summe();
   $('summe').textContent = fmt(s);
   $('anzahl').textContent = stueck === 0 ? 'Noch nichts erfasst' : `${stueck} Artikel`;
@@ -416,6 +458,16 @@ function aktualisieren() {
 }
 
 $('karte').addEventListener('click', e => {
+  const head = e.target.closest('.sec-head');
+  if (head) {
+    const sec = head.closest('section');
+    const i = Number(sec.dataset.gruppe);
+    const zu = sec.classList.toggle('collapsed');
+    head.setAttribute('aria-expanded', String(!zu));
+    zugeklappt = zu ? [...zugeklappt, i] : zugeklappt.filter(x => x !== i);
+    try { localStorage.setItem(KLAPP_SPEICHER, JSON.stringify(zugeklappt)); } catch {}
+    return;
+  }
   const btn = e.target.closest('button[data-op]');
   if (!btn || btn.disabled) return;
   const id = btn.closest('.row').dataset.id;

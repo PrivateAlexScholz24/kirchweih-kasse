@@ -1,7 +1,7 @@
 // Offline-Cache für die Kirchweih-Kasse.
 // Strategie: sofort aus dem Cache antworten, im Hintergrund aktualisieren.
 // Neue Preise sind dadurch nach dem zweiten Öffnen der App auf dem Handy.
-const CACHE = 'kirchweih-kasse-v1';
+const CACHE = 'kirchweih-kasse-v2';
 const DATEIEN = [
   './',
   './index.html',

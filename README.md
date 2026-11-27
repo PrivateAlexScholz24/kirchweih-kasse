@@ -80,6 +80,7 @@ Wenn das klappt, läuft die App am Fest auch ohne Empfang.
 |---|---|
 | Menge erhöhen / verringern | **+** / **−** neben der Position |
 | Gesamtbetrag | Steht immer unten in der grünen Leiste |
+| Bereich ein-/ausklappen | Auf die Überschrift (Speisen, Alkoholische / Alkoholfreie Getränke) tippen. Zwischensumme des Bereichs steht rechts daneben, auch eingeklappt. Der Zustand bleibt gespeichert. |
 | Bezahlen | **Kassieren** → Übersicht aller Positionen. Gegebenen Betrag antippen (z. B. 20 €) oder eintippen → Rückgeld wird angezeigt. **Bezahlt · Neue Bestellung** setzt alles auf 0. |
 | Alles löschen ohne Kassieren | **Neu** antippen, dann innerhalb von 3 Sekunden **Sicher?** antippen |
 

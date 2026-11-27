@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kirchweih">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<title>Kirchweih-Kasse</title>
+<style>
+  :root {
+    --bg: #f4efe6;
+    --card: #fffdf9;
+    --ink: #1d2420;
+    --muted: #6b706a;
+    --line: #e7e0d3;
+    --green: #1f3a2e;
+    --green-2: #2d5442;
+    --green-soft: #eef4ee;
+    --gold: #d9a441;
+    --red: #a8322a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+  /* Kopf */
+  header {
+    background: var(--green);
+    color: var(--bg);
+    padding: calc(env(safe-area-inset-top) + 14px) 16px 14px;
+  }
+  .head-inner { max-width: 1100px; margin: 0 auto; }
+  header h1 { font-size: 1.15rem; font-weight: 700; }
+  header p { font-size: .8rem; opacity: .7; margin-top: 2px; }
+
+  /* Karte */
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    align-items: start;
+  }
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  section h2 {
+    font-size: .72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--muted);
+    padding: 12px 14px 9px;
+  }
+  .row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px 9px 14px;
+    border-top: 1px solid var(--line);
+    transition: background-color .15s;
+  }
+  .row.active { background: var(--green-soft); }
+  .row.active::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--green-2);
+  }
+  .name { font-weight: 600; font-size: 1rem; line-height: 1.25; }
+  .info { font-size: .8rem; color: var(--muted); line-height: 1.3; margin-top: 1px; }
+  .price {
+    font-size: .9rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    margin-top: 3px;
+  }
+  .row.active .price { color: var(--green-2); font-weight: 600; }
+
+  .stepper { display: flex; align-items: center; gap: 2px; }
+  .stepper button {
+    width: 48px;
+    height: 48px;
+    border: none;
+    border-radius: 12px;
+    font-size: 1.6rem;
+    font-weight: 500;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+  }
+  .minus { background: #ebe4d7; }
+  .minus:disabled { opacity: .3; cursor: default; }
+  .plus { background: var(--green); color: #fff !important; }
+  .stepper button:active:not(:disabled) { transform: scale(.94); }
+  .qty {
+    min-width: 2.2ch;
+    text-align: center;
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .qty.zero { color: #bdb5a6; font-weight: 600; }
+
+  /* Summenleiste */
+  .bar {
+    position: fixed;
+    inset: auto 0 0 0;
+    background: var(--green);
+    color: #fff;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, .18);
+    z-index: 10;
+  }
+  .bar-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sum { flex: 1; min-width: 0; }
+  .sum-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .09em; opacity: .7; }
+  .sum-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .sum-count { font-size: .78rem; opacity: .7; }
+  .btn {
+    height: 52px;
+    padding: 0 18px;
+    border-radius: 12px;
+    border: none;
+    font-weight: 700;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn-reset {
+    background: transparent;
+    color: #fff;
+    border: 1.5px solid rgba(255, 255, 255, .45);
+    min-width: 84px;
+  }
+  .btn-reset.confirm { background: var(--red); border-color: var(--red); }
+  .btn-pay { background: var(--gold); color: var(--ink); }
+
+  @media (max-width: 380px) {
+    .sum-value { font-size: 1.6rem; }
+    .btn { padding: 0 12px; font-size: .95rem; }
+    .btn-reset { min-width: 70px; }
+    .stepper button { width: 44px; height: 44px; }
+  }
+
+  /* Kassieren-Dialog */
+  dialog {
+    border: none;
+    padding: 0;
+    width: min(100%, 520px);
+    max-height: 92dvh;
+    margin: auto auto 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--card);
+    color: var(--ink);
+  }
+  @media (min-width: 600px) {
+    dialog { margin: auto; border-radius: 18px; }
+  }
+  dialog::backdrop { background: rgba(20, 28, 24, .55); }
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    max-height: 92dvh;
+    padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+  .sheet h3 { font-size: 1.1rem; }
+  .lines { overflow-y: auto; border-top: 1px solid var(--line); }
+  .line {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+  }
+  .line b { font-weight: 700; margin-right: 6px; }
+  .total-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 1.4rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .given-label { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chip {
+    flex: 1 0 auto;
+    min-width: 64px;
+    height: 46px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    background: #fff;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip.on { border-color: var(--green); background: var(--green); color: #fff; }
+  .custom {
+    flex: 1 0 100px;
+    height: 46px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    padding: 0 12px;
+    font: inherit;
+    font-weight: 700;
+    font-size: 1rem;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .custom:focus { outline: none; border-color: var(--green); }
+  .change {
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: var(--green-soft);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-variant-numeric: tabular-nums;
+  }
+  .change span { color: var(--muted); font-size: .9rem; }
+  .change strong { font-size: 1.6rem; color: var(--green); }
+  .change.short { background: #f8e7e4; }
+  .change.short strong { color: var(--red); }
+  .change[hidden] { display: none; }
+  .sheet-actions { display: flex; gap: 10px; }
+  .sheet-actions .btn { flex: 1; }
+  .btn-back { background: #ebe4d7; color: var(--ink); }
+  .btn-done { background: var(--green); color: #fff; flex: 2 !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="head-inner">
+    <h1>Kirchweih-Kasse</h1>
+    <p>Schützenverein „Jägerwiesl“ Reichertshofen · St. Nikolaus Kirchweih 2026</p>
+  </div>
+</header>
+
+<main id="karte"></main>
+
+<div class="bar">
+  <div class="bar-inner">
+    <div class="sum">
+      <div class="sum-label">Summe</div>
+      <div class="sum-value" id="summe">0,00 €</div>
+      <div class="sum-count" id="anzahl">Noch nichts erfasst</div>
+    </div>
+    <button class="btn btn-reset" id="reset" aria-label="Alle Mengen auf 0 setzen">Neu</button>
+    <button class="btn btn-pay" id="kassieren">Kassieren</button>
+  </div>
+</div>
+
+<dialog id="dialog">
+  <div class="sheet">
+    <h3>Bestellung</h3>
+    <div class="lines" id="lines"></div>
+    <div class="total-line"><span>Gesamt</span><span id="d-summe"></span></div>
+    <div>
+      <div class="given-label">Gegeben</div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="change" id="change" hidden><span id="change-label">Rückgeld</span><strong id="change-value"></strong></div>
+    <div class="sheet-actions">
+      <button class="btn btn-back" id="zurueck">Zurück</button>
+      <button class="btn btn-done" id="fertig">Bezahlt · Neue Bestellung</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+/* ============================================================
+   SPEISE- UND GETRÄNKEKARTE
+   Preise in Cent (350 = 3,50 €). Hier Positionen anpassen.
+   Die id muss pro Position eindeutig sein und darf sich nicht ändern.
+   ============================================================ */
+const KARTE = [
+  {
+    titel: 'Speisen',
+    positionen: [
+      { id: 'brat2',     name: 'Bratwürste, 2 Stück',  info: 'mit Sauerkraut und Brot', preis: 800 },
+      { id: 'brat3',     name: 'Bratwürste, 3 Stück',  info: 'mit Sauerkraut und Brot', preis: 950 },
+      { id: 'curry',     name: 'Currywurst mit Pommes',                                 preis: 900 },
+      { id: 'spaetzle',  name: 'Käsespätzle',          info: 'mit Röstzwiebeln',        preis: 750 },
+      { id: 'gehaeck',   name: 'Bratwurstgehäck',      info: 'roh, mit Zwiebeln und doppeltgebackenem Brot', preis: 400 },
+      { id: 'pommes',    name: 'Pommes mit Ketchup',                                    preis: 350 },
+      { id: 'kaesesem',  name: 'Käsesemmel',                                            preis: 250 },
+      { id: 'wurstsem',  name: 'Wurstsemmel',                                           preis: 250 },
+    ],
+  },
+  {
+    titel: 'Alkoholische Getränke',
+    positionen: [
+      { id: 'weizen',    name: 'Weizen',               info: 'Hefe, leicht, alkoholfrei, Cola-Weizen', preis: 350 },
+      { id: 'bier',      name: 'Bier / Radler / Pils',                                  preis: 350 },
+      { id: 'weinschorle', name: 'Weinschorle',                                         preis: 350 },
+      { id: 'wein',      name: 'Wein',                 info: 'weiß oder rot',           preis: 300 },
+      { id: 'gspritzer', name: 'Gspritzer',                                             preis: 300 },
+      { id: 'sekt',      name: 'Sekt / Hugo',                                           preis: 300 },
+      { id: 'schnaps',   name: 'Schnaps',                                               preis: 200 },
+      { id: 'goass',     name: 'Goaß-Maß',                                              preis: 1200 },
+      { id: 'laterne',   name: 'Laternen-Maß',                                          preis: 1200 },
+    ],
+  },
+  {
+    titel: 'Alkoholfreie Getränke',
+    positionen: [
+      { id: 'schorle',   name: 'Apfel- / Traubensaftschorle',                           preis: 300 },
+      { id: 'limo',      name: 'Limo / Cola-Mix',                                       preis: 300 },
+      { id: 'wasser',    name: 'Wasser',               info: 'spritzig oder medium',    preis: 300 },
+      { id: 'cola',      name: 'Coca-Cola',                                             preis: 300 },
+    ],
+  },
+];
+
+/* ============================================================ */
+
+const SPEICHER = 'kirchweih-kasse.mengen';
+const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const fmt = cent => euro.format(cent / 100);
+const alle = KARTE.flatMap(g => g.positionen);
+const $ = id => document.getElementById(id);
+
+let mengen = {};
+try { mengen = JSON.parse(localStorage.getItem(SPEICHER)) || {}; } catch { mengen = {}; }
+
+function speichern() {
+  try { localStorage.setItem(SPEICHER, JSON.stringify(mengen)); } catch {}
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function aufbauen() {
+  $('karte').innerHTML = KARTE.map(g => `
+    <section>
+      <h2>${escapeHtml(g.titel)}</h2>
+      ${g.positionen.map(p => `
+        <div class="row" data-id="${p.id}">
+          <div>
+            <div class="name">${escapeHtml(p.name)}</div>
+            ${p.info ? `<div class="info">${escapeHtml(p.info)}</div>` : ''}
+            <div class="price"></div>
+          </div>
+          <div class="stepper">
+            <button class="minus" data-op="-1" aria-label="${escapeHtml(p.name)} weniger">−</button>
+            <span class="qty" aria-live="polite"></span>
+            <button class="plus" data-op="1" aria-label="${escapeHtml(p.name)} mehr">+</button>
+          </div>
+        </div>`).join('')}
+    </section>`).join('');
+}
+
+function summe() {
+  return alle.reduce((s, p) => s + (mengen[p.id] || 0) * p.preis, 0);
+}
+
+function aktualisieren() {
+  let stueck = 0;
+  for (const p of alle) {
+    const n = mengen[p.id] || 0;
+    stueck += n;
+    const row = document.querySelector(`.row[data-id="${p.id}"]`);
+    row.classList.toggle('active', n > 0);
+    row.querySelector('.qty').textContent = n;
+    row.querySelector('.qty').classList.toggle('zero', n === 0);
+    row.querySelector('.minus').disabled = n === 0;
+    row.querySelector('.price').textContent = n > 0
+      ? `${n} × ${fmt(p.preis)} = ${fmt(n * p.preis)}`
+      : fmt(p.preis);
+  }
+  const s = summe();
+  $('summe').textContent = fmt(s);
+  $('anzahl').textContent = stueck === 0 ? 'Noch nichts erfasst' : `${stueck} Artikel`;
+  $('reset').disabled = stueck === 0;
+  $('kassieren').disabled = stueck === 0;
+  if (stueck === 0) resetAbbrechen();
+}
+
+$('karte').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-op]');
+  if (!btn || btn.disabled) return;
+  const id = btn.closest('.row').dataset.id;
+  const neu = Math.max(0, (mengen[id] || 0) + Number(btn.dataset.op));
+  if (neu === 0) delete mengen[id]; else mengen[id] = neu;
+  navigator.vibrate?.(8);
+  speichern();
+  aktualisieren();
+});
+
+/* Zurücksetzen: zweimal tippen, damit nichts aus Versehen gelöscht wird */
+let resetTimer = null;
+function resetAbbrechen() {
+  clearTimeout(resetTimer);
+  resetTimer = null;
+  $('reset').classList.remove('confirm');
+  $('reset').textContent = 'Neu';
+}
+function allesLeeren() {
+  mengen = {};
+  speichern();
+  aktualisieren();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$('reset').addEventListener('click', () => {
+  if (resetTimer) { resetAbbrechen(); allesLeeren(); return; }
+  $('reset').classList.add('confirm');
+  $('reset').textContent = 'Sicher?';
+  resetTimer = setTimeout(resetAbbrechen, 3000);
+});
+
+/* Kassieren mit Rückgeldrechner */
+let gegeben = null;
+
+function parseEuro(text) {
+  const t = text.replace(/[^\d,.]/g, '').replace(',', '.');
+  if (!t) return null;
+  const v = Math.round(parseFloat(t) * 100);
+  return Number.isFinite(v) ? v : null;
+}
+
+function rueckgeldAnzeigen() {
+  const s = summe();
+  const box = $('change');
+  if (gegeben == null) { box.hidden = true; return; }
+  box.hidden = false;
+  const diff = gegeben - s;
+  box.classList.toggle('short', diff < 0);
+  $('change-label').textContent = diff < 0 ? 'Es fehlen' : 'Rückgeld';
+  $('change-value').textContent = fmt(Math.abs(diff));
+}
+
+function chipsAufbauen() {
+  const s = summe();
+  const scheine = [500, 1000, 2000, 5000, 10000, 20000].filter(v => v > s).slice(0, 4);
+  const werte = [{ v: s, label: 'Passend' }, ...scheine.map(v => ({ v, label: fmt(v).replace(',00', '') }))];
+  $('chips').innerHTML = werte.map(w =>
+    `<button class="chip" data-v="${w.v}">${w.label}</button>`).join('') +
+    `<input class="custom" id="custom" inputmode="decimal" placeholder="Betrag" aria-label="Anderer Betrag">`;
+}
+
+$('chips').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  gegeben = Number(chip.dataset.v);
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === chip));
+  $('custom').value = '';
+  rueckgeldAnzeigen();
+});
+$('chips').addEventListener('input', e => {
+  if (e.target.id !== 'custom') return;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+  gegeben = parseEuro(e.target.value);
+  rueckgeldAnzeigen();
+});
+
+$('kassieren').addEventListener('click', () => {
+  resetAbbrechen();
+  $('lines').innerHTML = alle.filter(p => mengen[p.id]).map(p => `
+    <div class="line"><span><b>${mengen[p.id]}×</b>${escapeHtml(p.name)}</span><span>${fmt(mengen[p.id] * p.preis)}</span></div>`).join('');
+  $('d-summe').textContent = fmt(summe());
+  gegeben = null;
+  chipsAufbauen();
+  rueckgeldAnzeigen();
+  $('dialog').showModal();
+});
+$('zurueck').addEventListener('click', () => $('dialog').close());
+$('fertig').addEventListener('click', () => { $('dialog').close(); allesLeeren(); });
+$('dialog').addEventListener('click', e => { if (e.target === $('dialog')) $('dialog').close(); });
+
+/* Bildschirm während der Nutzung anlassen */
+let wakeLock = null;
+async function wachHalten() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') wachHalten();
+});
+wachHalten();
+
+/* Offline-Fähigkeit */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+aufbauen();
+aktualisieren();
+</script>
+</body>
+</html>

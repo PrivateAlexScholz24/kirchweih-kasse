@@ -288,6 +288,32 @@
   .sheet-actions .btn { flex: 1; }
   .btn-back { background: #ebe4d7; color: var(--ink); }
   .btn-done { background: var(--green); color: #fff; flex: 2 !important; }
+  .btn-firma {
+    width: 100%;
+    background: #fff;
+    color: var(--green);
+    border: 1.5px solid var(--green);
+  }
+  .firma-input {
+    width: 100%;
+    height: 48px;
+    margin-top: 6px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    padding: 0 12px;
+    font: inherit;
+    font-size: 1rem;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .firma-input:focus { outline: none; border-color: var(--green); }
+  .mwst { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  .mwst th { text-align: right; font-weight: 600; color: var(--muted); font-size: .75rem; padding: 4px 0; }
+  .mwst th:first-child, .mwst td:first-child { text-align: left; }
+  .mwst td { text-align: right; padding: 6px 0; border-top: 1px solid var(--line); }
+  .mwst tr.sum td { font-weight: 800; }
+  .hinweis { font-size: .8rem; color: var(--red); }
+  .hinweis[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -323,9 +349,29 @@
       <div class="chips" id="chips"></div>
     </div>
     <div class="change" id="change" hidden><span id="change-label">Rückgeld</span><strong id="change-value"></strong></div>
+    <button class="btn btn-firma" id="firma-oeffnen">Firmenquittung (PDF)</button>
     <div class="sheet-actions">
       <button class="btn btn-back" id="zurueck">Zurück</button>
       <button class="btn btn-done" id="fertig">Bezahlt · Neue Bestellung</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="quittung">
+  <div class="sheet">
+    <h3>Firmenquittung</h3>
+    <label>
+      <span class="given-label">Firmenname</span>
+      <input class="firma-input" id="firma" autocomplete="organization" placeholder="z. B. Muster GmbH">
+    </label>
+    <table class="mwst">
+      <thead><tr><th></th><th>Netto</th><th>MwSt</th><th>Brutto</th></tr></thead>
+      <tbody id="mwst-zeilen"></tbody>
+    </table>
+    <div class="hinweis" id="hinweis-250" hidden>Über 250 € brutto: Für eine vollständige Rechnung braucht es zusätzlich Rechnungsnummer, Steuernummer und Anschrift der Firma.</div>
+    <div class="sheet-actions">
+      <button class="btn btn-back" id="q-zurueck">Zurück</button>
+      <button class="btn btn-done" id="pdf">PDF speichern / teilen</button>
     </div>
   </div>
 </dialog>
@@ -339,6 +385,7 @@
 const KARTE = [
   {
     titel: 'Speisen',
+    mwst: 7,
     positionen: [
       { id: 'brat2',     name: 'Bratwürste, 2 Stück',  info: 'mit Sauerkraut und Brot', preis: 800 },
       { id: 'brat3',     name: 'Bratwürste, 3 Stück',  info: 'mit Sauerkraut und Brot', preis: 950 },
@@ -352,6 +399,7 @@ const KARTE = [
   },
   {
     titel: 'Alkoholische Getränke',
+    mwst: 19,
     positionen: [
       { id: 'weizen',    name: 'Weizen',               info: 'Hefe, leicht, alkoholfrei, Cola-Weizen', preis: 350 },
       { id: 'bier',      name: 'Bier / Radler / Pils',                                  preis: 350 },
@@ -367,6 +415,7 @@ const KARTE = [
   },
   {
     titel: 'Alkoholfreie Getränke',
+    mwst: 19,
     positionen: [
       { id: 'schorle',   name: 'Apfel- / Traubensaftschorle',                           preis: 300 },
       { id: 'limo',      name: 'Limo / Cola-Mix',                                       preis: 300 },
@@ -376,6 +425,18 @@ const KARTE = [
     ],
   },
 ];
+
+/* ============================================================
+   ANGABEN FÜR DIE FIRMENQUITTUNG (PDF)
+   Anschrift und ggf. Steuernummer hier eintragen.
+   ============================================================ */
+const VEREIN = {
+  name: 'Schützenverein „Jägerwiesl“ Reichertshofen',
+  anschrift: ['Straße Hausnummer', 'PLZ Ort'],   // TODO: echte Anschrift eintragen
+  steuernummer: '',                              // optional, z. B. '123/456/78901'
+  ort: 'Reichertshofen',
+  anlass: 'St. Nikolaus Kirchweih 2026',
+};
 
 /* ============================================================ */
 
@@ -559,6 +620,151 @@ $('kassieren').addEventListener('click', () => {
 $('zurueck').addEventListener('click', () => $('dialog').close());
 $('fertig').addEventListener('click', () => { $('dialog').close(); allesLeeren(); });
 $('dialog').addEventListener('click', e => { if (e.target === $('dialog')) $('dialog').close(); });
+
+/* ============================================================
+   FIRMENQUITTUNG MIT MWST-AUSWEIS ALS PDF
+   ============================================================ */
+const satzVon = {};
+KARTE.forEach(g => g.positionen.forEach(p => { satzVon[p.id] = g.mwst; }));
+
+// Bruttobeträge je Steuersatz, MwSt herausgerechnet (Cent, kaufmännisch gerundet)
+function mwstAufteilung() {
+  const brutto = {};
+  for (const p of alle) {
+    const n = mengen[p.id] || 0;
+    if (!n) continue;
+    brutto[satzVon[p.id]] = (brutto[satzVon[p.id]] || 0) + n * p.preis;
+  }
+  return Object.keys(brutto).map(Number).sort((a, b) => a - b).map(satz => {
+    const b = brutto[satz];
+    const steuer = Math.round(b * satz / (100 + satz));
+    return { satz, brutto: b, steuer, netto: b - steuer };
+  });
+}
+
+function quittungOeffnen() {
+  const teile = mwstAufteilung();
+  const sum = (k) => teile.reduce((a, t) => a + t[k], 0);
+  $('mwst-zeilen').innerHTML = teile.map(t => `
+    <tr><td>${t.satz} % ${t.satz === 7 ? 'Speisen' : 'Getränke'}</td><td>${fmt(t.netto)}</td><td>${fmt(t.steuer)}</td><td>${fmt(t.brutto)}</td></tr>`).join('') +
+    `<tr class="sum"><td>Gesamt</td><td>${fmt(sum('netto'))}</td><td>${fmt(sum('steuer'))}</td><td>${fmt(sum('brutto'))}</td></tr>`;
+  $('hinweis-250').hidden = summe() <= 25000;
+  $('quittung').showModal();
+}
+
+/* --- Minimaler PDF-Generator (ohne Bibliothek, funktioniert offline) --- */
+const WINANSI = { '€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97 };
+function pdfText(s) {
+  let out = '';
+  for (const ch of String(s)) {
+    const c = ch.codePointAt(0);
+    let b = WINANSI[ch] ?? ((c < 128 || (c >= 160 && c < 256)) ? c : 63);
+    if (b === 40 || b === 41 || b === 92) out += '\\';
+    out += String.fromCharCode(b);
+  }
+  return out;
+}
+
+function quittungPdf(firma, datum) {
+  // Beträge ohne €-Zeichen (Standardschrift zeigt € nicht überall zuverlässig)
+  const eur = c => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const W = 420, RAND = 36, RECHTS = W - RAND;
+  const zeilen = [];   // Inhalt von oben nach unten, y in pt ab oberem Rand
+  let y = RAND + 10;
+  const text = (x, s, size = 10, fett = false, rechts = false) =>
+    zeilen.push({ t: 'text', x: rechts ? x - String(s).length * size * 0.6 : x, y, s, size, fett });
+  const linie = () => zeilen.push({ t: 'linie', y: y - 4 });
+
+  text(RAND, VEREIN.name, 11, true); y += 14;
+  for (const a of VEREIN.anschrift.filter(Boolean)) { text(RAND, a, 9); y += 12; }
+  if (VEREIN.steuernummer) { text(RAND, 'Steuernummer: ' + VEREIN.steuernummer, 9); y += 12; }
+  y += 16;
+  text(RAND, 'QUITTUNG', 16, true); y += 22;
+  text(RAND, 'Datum:'); text(RAND + 70, datum.toLocaleDateString('de-DE') + ', ' + datum.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'); y += 14;
+  text(RAND, 'Anlass:'); text(RAND + 70, VEREIN.anlass); y += 14;
+  text(RAND, 'Kunde:'); text(RAND + 70, firma, 10, true); y += 22;
+
+  text(RAND, 'Menge  Artikel', 9, true); text(RECHTS - 70, 'MwSt', 9, true, true); text(RECHTS, 'Betrag EUR', 9, true, true); y += 6; linie(); y += 10;
+  for (const p of alle) {
+    const n = mengen[p.id];
+    if (!n) continue;
+    text(RAND, `${String(n).padStart(3)} x  ${p.name}`);
+    text(RECHTS - 70, satzVon[p.id] + ' %', 10, false, true);
+    text(RECHTS, eur(n * p.preis), 10, false, true);
+    y += 14;
+  }
+  y -= 4; linie(); y += 14;
+  text(RAND, 'Gesamtbetrag', 12, true); text(RECHTS, eur(summe()) + ' EUR', 12, true, true); y += 24;
+
+  text(RAND, 'Darin enthaltene Mehrwertsteuer:', 9, true); y += 14;
+  text(RAND, 'Satz', 9); text(RAND + 150, 'Netto', 9, false, true); text(RAND + 240, 'MwSt', 9, false, true); text(RECHTS, 'Brutto EUR', 9, false, true); y += 4; linie(); y += 10;
+  for (const t of mwstAufteilung()) {
+    text(RAND, `${t.satz} % ${t.satz === 7 ? '(Speisen)' : '(Getränke)'}`, 9);
+    text(RAND + 150, eur(t.netto), 9, false, true);
+    text(RAND + 240, eur(t.steuer), 9, false, true);
+    text(RECHTS, eur(t.brutto), 9, false, true);
+    y += 13;
+  }
+  y += 22;
+  text(RAND, 'Betrag dankend erhalten.'); y += 40;
+  zeilen.push({ t: 'linie', y, x1: RAND, x2: RAND + 200 }); y += 12;
+  text(RAND, VEREIN.ort + ', ' + datum.toLocaleDateString('de-DE') + '  –  Unterschrift', 8);
+  y += RAND;
+
+  const H = Math.max(595, Math.ceil(y));   // mind. A5, bei vielen Positionen länger
+  let stream = '0.5 w\n';
+  for (const z of zeilen) {
+    if (z.t === 'text') {
+      stream += `BT /${z.fett ? 'F2' : 'F1'} ${z.size} Tf ${z.x.toFixed(1)} ${(H - z.y).toFixed(1)} Td (${pdfText(z.s)}) Tj ET\n`;
+    } else {
+      stream += `${z.x1 ?? RAND} ${(H - z.y).toFixed(1)} m ${z.x2 ?? RECHTS} ${(H - z.y).toFixed(1)} l S\n`;
+    }
+  }
+
+  const objekte = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}endstream`,
+  ];
+  let pdf = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  const offsets = [];
+  objekte.forEach((o, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objekte.length + 1}\n0000000000 65535 f \n` +
+    offsets.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
+    `trailer\n<< /Size ${objekte.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Uint8Array.from(pdf, c => c.charCodeAt(0));
+}
+
+async function pdfAusgeben() {
+  const firma = $('firma').value.trim();
+  if (!firma) { $('firma').focus(); return; }
+  const datum = new Date();
+  const bytes = quittungPdf(firma, datum);
+  const zwei = n => String(n).padStart(2, '0');
+  const stempel = `${datum.getFullYear()}${zwei(datum.getMonth() + 1)}${zwei(datum.getDate())}_${zwei(datum.getHours())}${zwei(datum.getMinutes())}`;
+  const name = `Quittung_${firma.replace(/[^\wäöüÄÖÜß-]+/g, '_').slice(0, 40)}_${stempel}.pdf`;
+  const datei = new File([bytes], name, { type: 'application/pdf' });
+
+  // Handy: Teilen-Menü (iOS: „In Dateien sichern“, Mail, WhatsApp, Drucken …)
+  if (navigator.canShare?.({ files: [datei] })) {
+    try { await navigator.share({ files: [datei], title: 'Quittung' }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  // Sonst: herunterladen (Android: Ordner „Downloads“)
+  const url = URL.createObjectURL(datei);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+$('firma-oeffnen').addEventListener('click', quittungOeffnen);
+$('q-zurueck').addEventListener('click', () => $('quittung').close());
+$('pdf').addEventListener('click', pdfAusgeben);
+$('quittung').addEventListener('click', e => { if (e.target === $('quittung')) $('quittung').close(); });
 
 /* Bildschirm während der Nutzung anlassen */
 let wakeLock = null;
